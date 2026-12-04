@@ -10,9 +10,9 @@
 
 ## 在线试玩
 
-**https://<你的GitHub用户名>.github.io/walking-bell/**
+**https://volans17.github.io/walking-bell/**
 
-（部署 GitHub Pages 后，把上面换成实际地址）
+手机横屏也能玩。
 
 ## 玩法
 
@@ -79,4 +79,4 @@ python -m http.server 8767 --bind 0.0.0.0
 
 ## 手感/难度日志
 
-开发过程记录见仓库外的 `HANDOFF.md`；当前数值（v1.0 第 1 步）：玩家 5 心、移速 238；敲钟 0.36s CD、AOE 135；Boss 5:00 / 8:00 各一只。
+开发过程记录在本地 `HANDOFF.md`（不随游戏发布）；当前数值（v1.0 第 1 步）：玩家 5 心、移速 238；敲钟 0.36s CD、AOE 135；Boss 5:00 / 8:00 各一只。
