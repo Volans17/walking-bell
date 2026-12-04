@@ -24,7 +24,7 @@
 <body>
 <div id="wrap">
   <canvas id="cv" width="1280" height="720"></canvas>
-  <div id="hint">WASD 走路　·　J / 回车 敲钟　·　空格 / Shift 冲刺　·　槽满：J 震钟 / K 补钟（耗一条裂）　·　结算后按升级数选天赋　·　ESC 暂停　·　R 重开　·　十分钟</div>
+  <div id="hint">WASD 走路　·　J / 回车 敲钟　·　空格 / Shift 冲刺　·　槽满：J 震钟 / K 补钟（耗一条裂）　·　每 15 杀升 1 级　·　ESC 暂停　·　R 重开　·　十分钟</div>
 </div>
 <div id="rot"><div>把 手 机 横 过 来</div><small>横屏才能看清整块钟厅</small></div>
 <script>
@@ -100,8 +100,7 @@ const G = {
   deathT:0, winT:0, hitStop:0, roomFade:0,
   runT:0, minute:0, spawnT:1.2, survivedT:0, bossIdx:0,
   wave:0, waveT:6,
-  level:0, xp:0, xpNext:15, cards:[], pick:[], pickSel:0, best:null, bestSaved:false,
-  picksLeft:0, overState:''
+  level:0, xp:0, xpNext:15, best:null, bestSaved:false
 };
 const player = {
   x:0, y:560, r:22, hp:5, maxHp:5, speed:238,
@@ -500,8 +499,6 @@ function updateRun(dt){
     G.runT = RUN_LEN;
     G.state = 'survived';
     G.winT = 0;
-    G.overState = 'survived';
-    G.picksLeft = G.level;
     sfx.bell();
     saveBest();
   }
@@ -655,55 +652,8 @@ function enemyShot(e, tx, ty){
   tone(320,.12,'triangle',.05,.7);
 }
 
-/* ---------------- 等级 · 结算后选天赋（永久） ---------------- */
-/* 局内每 15 杀升一级，但不打断：升级只闪一行字。一局结束后，按本局升的级数
-   一张张选天赋；选到的永久生效，下一局开局自动带上（存 localStorage）。 */
-const CARDS = [
-  { id:'range',  n:'钟声更远', d:'震荡范围 +22%',                    icon:'◎', w:1   },
-  { id:'tempo',  n:'敲得更快', d:'敲钟冷却 -16%',                    icon:'⌁', w:1   },
-  { id:'power',  n:'更沉的声', d:'钟声伤害 +25%',                    icon:'✶', w:1   },
-  { id:'heart',  n:'多一口钟', d:'心上限 +1，并补满',                icon:'♥', w:1.1 },
-  { id:'speed',  n:'钟腿更轻', d:'移动速度 +10%',                    icon:'➤', w:1   },
-  { id:'dash',   n:'借风',     d:'冲刺冷却 -28%',                    icon:'»', w:1   },
-  { id:'echo',   n:'双响',     d:'每 3 次敲钟，余音再响一次（再选一次变每 2 次）', icon:'§', w:.8  },
-  { id:'leech',  n:'钟吸',     d:'击杀回槽 +3',                      icon:'◍', w:1   },
-  { id:'slow',   n:'黏住的响', d:'钟声打中的怪慢 45%，持续 2 秒',     icon:'≈', w:.9  },
-  { id:'crack',  n:'再裂一道', d:'开局多一条裂纹：伤害、范围都涨，钟也更脆', icon:'✧', w:.35 }
-];
-
-/* 永久天赋：META.talents 里是每张卡选过几次 */
-const META_KEY = 'walkingbell.meta.v1';
-const META = { talents:{}, runs:0 };
-function loadMeta(){
-  try{
-    const s = localStorage.getItem(META_KEY);
-    if(!s) return;
-    const o = JSON.parse(s);
-    if(o && typeof o === 'object'){ META.talents = o.talents || {}; META.runs = o.runs || 0; }
-  }catch(e){}
-}
-function saveMeta(){
-  try{ localStorage.setItem(META_KEY, JSON.stringify({ talents:META.talents, runs:META.runs })); }catch(e){}
-}
-function talentN(id){ return META.talents[id] || 0; }
-/* 把天赋乘回玩家身上；reset() 里调，必须在玩家默认值之后 */
-function applyMeta(){
-  const n = talentN;
-  player.maxHp = 5 + n('heart');
-  player.hp = player.maxHp;
-  player.speed = 238 * Math.pow(1.10, n('speed'));
-  player.ringMul = Math.pow(1.22, n('range'));
-  player.ringCdMax = Math.max(.15, .36 * Math.pow(.84, n('tempo')));
-  player.dmgMul = Math.pow(1.25, n('power'));
-  player.dashCdMax = Math.max(.20, .62 * Math.pow(.72, n('dash')));
-  player.gaugePerKill = 2 + 3*n('leech');
-  player.slowOnHit = n('slow') > 0;
-  player.echoEvery = n('echo') > 0 ? Math.max(2, 4 - n('echo')) : 0;
-  // 裂钟：开局自带裂纹（最多 3 条）
-  player.cracks = [];
-  for(let i=0;i<Math.min(3, n('crack'));i++) addCrack();
-  syncCracks();
-}
+/* ---------------- 等级 ---------------- */
+/* 局内每 15 杀升一级，不打断：升级只闪一行字。 */
 
 function addXP(n){
   if(G.state!=='play') return;
@@ -721,44 +671,11 @@ function addXP(n){
       syncCracks();
       extra = ' · 心 +1';
     }
-    // 局内不打断：只闪一行，天赋留到结算时选
+    // 局内不打断：只闪一行
     G.msg = 'Lv.' + G.level + ' · 声 +2.5%' + extra; G.msgT = 1.5;
     G.flash = Math.max(G.flash, .10);
     sfx.bell();
     floatText(player.x, player.y-128, 'Lv.' + G.level, '#ffe2a6');
-  }
-}
-/* 抽三张：按权重、不重复；裂纹卡只在永久裂纹还不到 3 条时出现 */
-function pickCards(){
-  const bag = CARDS.filter(c => c.id!=='crack' || talentN('crack') < 3).slice();
-  const out = [];
-  while(out.length < 3 && bag.length){
-    let total = 0;
-    for(const c of bag) total += c.w;
-    let r = Math.random()*total, idx = 0;
-    for(let i=0;i<bag.length;i++){ r -= bag[i].w; if(r <= 0){ idx = i; break; } }
-    out.push(bag[idx]);
-    bag.splice(idx,1);
-  }
-  return out;
-}
-/* 结算后选天赋：写进 META，永久生效；选完回到本局结算页 */
-function chooseTalent(i){
-  const c = G.pick[i];
-  if(!c || G.state!=='talent') return;
-  META.talents[c.id] = (META.talents[c.id] || 0) + 1;
-  saveMeta();
-  G.cards.push(c.n);
-  G.picksLeft--;
-  sfx.repair();
-  G.flash = Math.max(G.flash, .12);
-  if(G.picksLeft > 0){
-    G.pick = pickCards();
-    G.pickSel = 0;
-  } else {
-    G.pick = [];
-    G.state = G.overState || 'dead';
-    G.deathT = Math.max(G.deathT, 1.6);
   }
 }
 
@@ -783,77 +700,6 @@ function saveBest(){
   }
 }
 
-function drawTalent(){
-  ctx.fillStyle='rgba(7,5,4,.82)'; ctx.fillRect(0,0,W,H);
-  // 顶部一束光，把视线拉过来
-  const lg = ctx.createRadialGradient(W/2, 120, 20, W/2, 120, 520);
-  lg.addColorStop(0,'rgba(255,214,150,.10)'); lg.addColorStop(1,'rgba(255,214,150,0)');
-  ctx.fillStyle=lg; ctx.fillRect(0,0,W,H);
-
-  ctx.textAlign='center';
-  ctx.fillStyle='#f6e6c2';
-  ctx.font='600 46px "Noto Serif SC",serif';
-  ctx.fillText('选 天 赋', W/2, 118);
-  ctx.fillStyle='rgba(240,200,133,.85)';
-  ctx.font='500 20px "Palatino Linotype",serif';
-  ctx.fillText('Lv.' + G.level + '　·　还剩 ' + G.picksLeft + ' 次', W/2, 152);
-  ctx.fillStyle='rgba(220,190,140,.55)';
-  ctx.font='13px "Noto Serif SC",serif';
-  ctx.fillText('← → 或 1 / 2 / 3，J 确认 · 选完永久生效，下一局开局就带着', W/2, 180);
-
-  const cw=250, ch=268, gap=26;
-  const total = cw*3 + gap*2;
-  const x0 = W/2 - total/2, y0 = 206;
-  G.pick.forEach((c,i)=>{
-    const x = x0 + i*(cw+gap), y = y0 + (i===G.pickSel ? -8 : 0);
-    const sel = i===G.pickSel;
-    if(sel){
-      ctx.save();
-      ctx.shadowColor='rgba(255,190,110,.45)'; ctx.shadowBlur=26;
-      ctx.fillStyle='rgba(30,21,13,.96)'; rrect(x,y,cw,ch,12); ctx.fill();
-      ctx.restore();
-    } else {
-      ctx.fillStyle='rgba(18,13,9,.92)'; rrect(x,y,cw,ch,12); ctx.fill();
-    }
-    ctx.strokeStyle = sel ? 'rgba(255,214,150,.95)' : 'rgba(200,160,100,.30)';
-    ctx.lineWidth = sel ? 2.4 : 1.4;
-    rrect(x,y,cw,ch,12); ctx.stroke();
-
-    // 序号
-    ctx.fillStyle = sel ? 'rgba(255,226,170,.95)' : 'rgba(200,170,120,.55)';
-    ctx.font='600 14px "Palatino Linotype",serif'; ctx.textAlign='left';
-    ctx.fillText(String(i+1), x+16, y+28);
-    ctx.strokeStyle = sel ? 'rgba(255,214,150,.5)' : 'rgba(200,160,100,.25)';
-    ctx.lineWidth=1;
-    ctx.beginPath(); ctx.moveTo(x+16, y+38); ctx.lineTo(x+cw-16, y+38); ctx.stroke();
-
-    ctx.textAlign='center';
-    ctx.fillStyle = sel ? '#ffe2ae' : 'rgba(240,210,160,.75)';
-    ctx.font='44px "Noto Serif SC",serif';
-    ctx.fillText(c.icon, x+cw/2, y+84);
-
-    ctx.fillStyle = sel ? '#fff0cd' : 'rgba(246,230,194,.86)';
-    ctx.font='600 23px "Noto Serif SC",serif';
-    ctx.fillText(c.n, x+cw/2, y+126);
-
-    // 描述换行
-    ctx.fillStyle = 'rgba(214,192,158,.72)';
-    ctx.font='13px "Noto Serif SC",serif';
-    wrapText(c.d, x+cw/2, y+160, cw-40, 21);
-
-    ctx.fillStyle='rgba(200,170,120,.35)';
-    ctx.font='11px "Noto Serif SC",serif';
-    ctx.fillText(sel ? 'J / 回车 选它' : '按 ' + (i+1), x+cw/2, y+ch-14);
-  });
-
-  // 本局已选的天赋，底部一行（多了会换行）
-  if(G.cards.length){
-    ctx.textAlign='center';
-    ctx.fillStyle='rgba(200,170,120,.40)'; ctx.font='12px "Noto Serif SC",serif';
-    wrapText('本局已选 · ' + G.cards.join(' · '), W/2, H-52, 920, 18);
-  }
-  ctx.textAlign='left';
-}
 
 function wrapText(txt, cx, y, maxW, lh){
   const words = String(txt).split('');
@@ -1174,7 +1020,6 @@ function hurtPlayer(dmg){
 }
 function gameOver(){
   G.state='dead'; G.shake=16; G.flash=.5; G.deathT=0; G.msgT=0; sfx.boom();
-  G.overState='dead'; G.picksLeft=G.level;
   saveBest();
   addCrack(); syncCracks();   // 最后一下，把钟彻底裂开
   burst(player.x,player.y-40,26,'#c98a3f',260);
@@ -1509,7 +1354,6 @@ function draw(){
   drawHUD();
   drawTouch();
   if(G.state==='dead' || G.state==='survived') drawResult();
-  if(G.state==='talent') drawTalent();
   if(G.state==='paused') drawPause();
 }
 
@@ -1565,8 +1409,8 @@ function drawTitle(){
     [touchUI ? '右下「敲」' : 'J / 回车 / A键', '敲钟 · 近身震荡 + 钟舌'],
     [touchUI ? '右下「闪」' : '空格 / Shift / B键', '冲刺 · 0.18 秒无敌'],
     ['钟声满槽：' + (touchUI ? '「震」' : 'J / K'), '震钟清屏 / 补一条裂纹'],
-    ['每 15 杀升 1 级', '结算后按级数选天赋，永久生效'],
-    [touchUI ? '点结算页左右' : 'ESC / P　·　R', touchUI ? '选天赋 / 再来一局' : '暂停 / 重来']
+    ['每 15 杀升 1 级', '升级：声伤 +2.5%，每 3 级心 +1'],
+    [touchUI ? '点屏幕' : 'ESC / P　·　R', touchUI ? '再来一局' : '暂停 / 重来']
   ];
   ctx.font='400 15px "Noto Serif SC",serif';
   rows.forEach((r,i)=>{
@@ -1582,16 +1426,6 @@ function drawTitle(){
     ctx.fillStyle='rgba(240,200,133,.55)'; ctx.font='14px "Noto Serif SC",serif';
     ctx.fillText(`最佳 · 撑到 ${clock(G.best.time)} · 击破 ${G.best.kills} · Lv.${G.best.level}`, 128, ty);
     ty += 22;
-  }
-  // 永久天赋：越玩越强
-  const tline = CARDS.filter(c => talentN(c.id) > 0).map(c => c.n + '×' + talentN(c.id)).join('　·　');
-  ctx.font='13px "Noto Serif SC",serif';
-  if(tline){
-    ctx.fillStyle='rgba(200,170,120,.55)';
-    wrapText('永久天赋 · ' + tline, 128, ty, 560, 18);
-  } else {
-    ctx.fillStyle='rgba(200,170,120,.35)';
-    ctx.fillText('永久天赋 · 还没有，打完一局再选', 128, ty);
   }
 
   if(pad.connected){
@@ -2349,7 +2183,7 @@ function drawProp(p){
 /* ---------------- HUD ---------------- */
 function drawHUD(){
   // 结算页不画 HUD，让数字乾淨
-  if(G.state==='dead' || G.state==='survived' || G.state==='talent') return;
+  if(G.state==='dead' || G.state==='survived') return;
   for(let i=0;i<player.maxHp;i++){
     const x=34+i*30, y=34, on=i<player.hp;
     ctx.fillStyle = on? '#c75b3a':'rgba(120,90,60,.28)';
@@ -2493,13 +2327,13 @@ function drawResult(){
       if(a>0){
       ctx.globalAlpha=a;
       endScreen('钟 碎 了', [`撑到 ${clock(G.runT)}`, `击破 ${G.kills}`, `等级 Lv.${G.level}`],
-        G.picksLeft>0 ? `J 选天赋 ×${G.picksLeft}　·　R 直接重开` : 'J 或 R 再来一局');
+        'J 或 R 再来一局');
       ctx.globalAlpha=1;
     }
   }
   if(G.state==='survived'){
     endScreen('十 分 钟 · 钟 没 碎', [`击破 ${G.kills}`, `等级 Lv.${G.level}`, '四条口子都还开着'],
-      G.picksLeft>0 ? `J 选天赋 ×${G.picksLeft}　·　R 直接重开` : 'J 或 R 再来一局');
+      'J 或 R 再来一局');
   }
 }
 function clock(t){
@@ -2524,10 +2358,6 @@ function endScreen(title, stats, footer){
   stats.slice(1).forEach((s,i)=> ctx.fillText(s, W/2, H/2+2+i*27));
 
   let y = H/2 + 2 + Math.max(0,stats.length-1)*27 + 26;
-  if(G.cards.length){
-    ctx.fillStyle='rgba(214,186,140,.80)'; ctx.font='13px "Noto Serif SC",serif';
-    y = wrapText('本局已选天赋 · ' + G.cards.join(' · '), W/2, y, 820, 20) + 26;
-  }
   if(G.best){
     ctx.fillStyle='rgba(240,200,133,.72)'; ctx.font='14px "Noto Serif SC",serif';
     ctx.fillText(`最佳 · 撑到 ${clock(G.best.time)} · 击破 ${G.best.kills} · Lv.${G.best.level}`, W/2, y);
@@ -2552,39 +2382,17 @@ function togglePause(){
   else if(G.state==='paused'){ G.state='play'; }
 }
 function primaryAction(){
-  if(G.state==='talent'){ chooseTalent(G.pickSel); return; }
   if(G.state==='play'){ ringBell(); return; }
-  if(G.state==='dead' || G.state==='survived'){
-    if(G.picksLeft > 0){ openTalent(); return; }
-    startGame(); return;
-  }
   startGame();
-}
-function openTalent(){
-  G.pick = pickCards();
-  G.pickSel = 0;
-  G.state = 'talent';
-  G.msgT = 0;
 }
 
 addEventListener('keydown',e=>{
   const k=e.key.toLowerCase();
   if(['arrowup','arrowdown','arrowleft','arrowright',' '].includes(k)) e.preventDefault();
   if(!AC) audio();
-  // 选天赋：只在本局结算之后出现，一局升了几级就选几次
-  if(G.state==='talent'){
-    if(k==='1'){ chooseTalent(0); return; }
-    if(k==='2'){ chooseTalent(1); return; }
-    if(k==='3'){ chooseTalent(2); return; }
-    if(k==='arrowleft'||k==='a'){ G.pickSel=(G.pickSel+2)%3; return; }
-    if(k==='arrowright'||k==='d'){ G.pickSel=(G.pickSel+1)%3; return; }
-    if(k==='j'||k==='enter'||k===' '){ chooseTalent(G.pickSel); return; }
-    if(k==='r'){ startGame(); return; }
-    return;
-  }
   if(k==='escape' || k==='p'){ togglePause(); return; }
   if(k==='k'){ repairBell(); return; }
-  if(k===' '){ if(G.state==='play') tryDash(); else if(G.state==='title'||G.state==='dead'||G.state==='survived'||G.state==='talent') primaryAction(); return; }
+  if(k===' '){ if(G.state==='play') tryDash(); else if(G.state==='title'||G.state==='dead'||G.state==='survived') primaryAction(); return; }
   if(k==='shift'){ tryDash(); return; }
   if(k==='j' || k==='enter'){ primaryAction(); return; }
   if(k==='r'){ if(G.state!=='title') startGame(); return; }
@@ -2607,9 +2415,6 @@ function onPointerDown(e){
   if(!AC) audio();
   if(e.pointerType==='touch') touchUI = true;
   const p = cvPos(e);
-  if(G.state==='talent'){
-    chooseTalent(p.x < W*.34 ? 0 : p.x < W*.67 ? 1 : 2); return;
-  }
   if(G.state==='paused'){ togglePause(); return; }
   if(G.state==='dead' || G.state==='survived'){ primaryAction(); return; }
   if(G.state==='title'){ startGame(); }
@@ -2705,8 +2510,7 @@ function reset(){
   G.msg=''; G.msgT=0; G.kills=0; G.boss=false; G.winT=0; G.hitStop=0; G.roomFade=0;
   G.runT=0; G.minute=0; G.spawnT=1.2; G.survivedT=0; G.bossIdx=0;
   G.wave=0; G.waveT=6;
-  G.level=0; G.xp=0; G.xpNext=15; G.cards=[]; G.pick=[]; G.pickSel=0; G.bestSaved=false;
-  G.picksLeft=0; G.overState='';
+  G.level=0; G.xp=0; G.xpNext=15; G.bestSaved=false;
   player.maxHp=5; player.hp=5;
   player.ringCdMax=.36; player.ringMul=1; player.dmgMul=1; player.pickup=64; player.gaugePerKill=2;
   player.slowOnHit=false; player.echoEvery=0; player.ringCount=0; player.echoT=0;
@@ -2720,7 +2524,6 @@ function reset(){
   resetPortals();
   cam.x = clamp(player.x - W/2, ARENA.x0-70, ARENA.x1+70-W);
   cam.y = clamp(player.y - H*.56, ARENA.y0-50, ARENA.y1+50-H);
-  applyMeta();
   makeProps();
 }
 
@@ -2737,7 +2540,7 @@ function loop(now){
   hintEl.style.opacity = (G.state==='title') ? 0 : 1;
   requestAnimationFrame(loop);
 }
-loadMeta(); loadBest();
+loadBest();
 makeProps(); reset(); G.state='title';
 requestAnimationFrame(loop);
 </script>
