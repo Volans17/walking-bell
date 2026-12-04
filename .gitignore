@@ -1,0 +1,10 @@
+# 系统/编辑器
+Thumbs.db
+Desktop.ini
+.DS_Store
+.vscode/
+.idea/
+
+# 本地临时文件
+*.log
+*.tmp
